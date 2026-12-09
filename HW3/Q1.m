@@ -71,8 +71,8 @@ plot(t, y1);
 grid on;
 xlim([min(t), max(t)]);
 ylim([min(y1) - 1, max(y1) + 1]);
-xlabel("t");
-ylabel("y_1");
+xlabel("Time (s)");
+ylabel("f_1(t)");
 title("f_1(t)");
 
 subplot(3, 2, 2);
@@ -80,17 +80,17 @@ plot(f, Y1);
 grid on;
 xlim([-2, 2]);
 ylim([min(Y1) - 0.2, max(Y1)]);
-xlabel("f");
-ylabel("|Y_1|");
-title("f_1(w)");
+xlabel("Frequency (Hz)");
+ylabel("|F_1(f)|");
+title("f_1 Spectrum, NFFT = " + N);
 
 subplot(3, 2, 3);
 plot(t, y2);
 grid on;
 xlim([min(t), max(t)]);
 ylim([min(y2) - 1, max(y2) + 1]);
-xlabel("t");
-ylabel("y_2");
+xlabel("Time (s)");
+ylabel("f_2(t)");
 title("f_2(t)");
 
 subplot(3, 2, 4);
@@ -98,17 +98,17 @@ plot(f, Y2);
 grid on;
 xlim([-2, 2]);
 ylim([min(Y2) - 0.2, max(Y2)]);
-xlabel("f");
-ylabel("|Y_2|");
-title("f_2(w)");
+xlabel("Frequency (Hz)");
+ylabel("|F_2(f)|");
+title("f_2 Spectrum, NFFT = " + N);
 
 subplot(3, 2, 5);
 plot(t, y3);
 grid on;
 xlim([min(t), max(t)]);
 ylim([min(y3) - 1, max(y3) + 1]);
-xlabel("t");
-ylabel("y_3");
+xlabel("Time (s)");
+ylabel("f_3(t)");
 title("f_3(t)");
 
 subplot(3, 2, 6);
@@ -116,9 +116,9 @@ plot(f, Y3);
 grid on;
 xlim([-2, 2]);
 ylim([min(Y3) - 0.2, max(Y3)]);
-xlabel("f");
-ylabel("|Y_3|");
-title("f_3(w)");
+xlabel("Frequency (Hz)");
+ylabel("|F_3(f)|");
+title("f_3 Spectrum, NFFT = " + N);
 
 %save
 saveas(gcf, "Q1_1.png");
