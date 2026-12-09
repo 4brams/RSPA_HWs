@@ -39,4 +39,4 @@ end
 
 IQ = I + 1i * Q;
 
-save Radar_sea IQ I Q T R nch nrg1 ntrial range t_res ipp cint year_date_time;
+save radar_data IQ T R nch nrg1 ntrial t_res ipp cint year_date_time;
