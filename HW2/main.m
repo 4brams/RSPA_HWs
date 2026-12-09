@@ -1,114 +1,66 @@
-%init
 close all;
 clear all;
 clc;
 
-%config
 FILE_NAME = "SN_m_tot_V2.0.txt";
-DELTA_T = 1;
-LINE_WIDTH = 0.1;
-FIGURE_WIDTH = 3000;
-FIGURE_HEIGHT = 2000;
-
+N = 2 ^ 11;
+dt = 1;%month
 points = [1, 5, 9, 13];
-%points = 1:10:2001;
-%points = [1, 49, 299, 699];
-T = [];
 
-%func
-function H = compute_H(h, w, m, dt)
-    H = 0;
-    for n = -m : m
-        H = H + h(n + m + 1) * cos(w * n * dt);
-    end
-end
+f = (-N / 2 : N / 2 - 1) / N / dt;
 
-function H = systemResponse(f, h, m, dt)
-    N = length(f);
-    H = zeros(1, N);
-    HIdx = 1;
-    for w = 2*pi*f
-        H(HIdx) = compute_H(h, w, m, dt);
-        HIdx = HIdx + 1;
-    end
-end
+[sunspotNum, period] = readData(FILE_NAME);
 
-function [t, f, sunspotMA, sunspotSpectrum, filterSystemResponse, sunPeriod] = processData(sunspotNum, period, point, delta_t)
-    N = 2^11;
-    margin = floor(point / 2);
-    
-    t = period((margin + 1) : (end - margin));
-    f = ((-N / 2) : 1 : (N / 2 - 1)) / (delta_t * N);
-    
-    filter = zeros(1, point);
-    for i = 1 : point
-        filter(i) = 1 / i;
-    end
-    
-    sunspotMA = conv(sunspotNum, filter, "valid");
-    sunspotSpectrum = fftshift(fft(sunspotMA - mean(sunspotMA), N)) / N;
-    filterSystemResponse = systemResponse(f, filter, margin, delta_t);
-    
-    [val, idx] = max(abs(sunspotSpectrum));
-    sunPeriod = abs((1 / (f(idx))) / 12);
-end
+fig1 = figure();
+fig2 = figure();
+fig3 = figure();
 
-%main
-fig1 = figure("Position", [0, 0, FIGURE_WIDTH, FIGURE_HEIGHT]);
-hold on;
-fig2 = figure;
-hold on;
-
-[sunspotNum, period, sizeofData] = readData(FILE_NAME);
-legends = ["1-point", "5-points", "9-points", "13-points"];
-idx = 0;
-for point = points
-    [t, f, sunspotMA, sunspotSpectrum, filterSystemResponse, T(end + 1)] = processData(sunspotNum, period, point, DELTA_T);
+for i = 1 : length(points)
+    t = period(floor(points(i) / 2) + 1 : length(period) - floor(points(i) / 2));
+    filter = ones(points(i), 1) / points(i);
+    F = fftshift(fft(filter, N));
+    s = conv(sunspotNum, filter, "valid");
+    S = fftshift(fft(s - mean(s), N)) / N;
+    [~, idx] = max(abs(S));
+    T = abs(1 / f(idx) / 12);
 
     figure(fig1);
-
-    subplot(length(points), 3, idx * 3 + 1);
-    plot(t, sunspotMA, LineWidth = LINE_WIDTH);
+    subplot(2, 2, i);
+    plot(f, abs(S));
     grid on;
-    xlim([min(period), max(period)]);
-    xlabel("Time(Month)");
-    ylabel("s(t)");
-    title(point + "-MA Sumspots Number");
-
-    subplot(length(points), 3, idx * 3 + 2);
-    plot(f, abs(sunspotSpectrum), LineWidth = LINE_WIDTH);
-    grid on;
-    xlim([-0.035, 0.035]);
-    xlabel("Frequency");
-    ylabel("S(f)");
-    title("Spectrum of " + point + "-MA Sumspots Number (T=" + T(end) + "years)");
-
-    subplot(length(points), 3, idx * 3 + 3);
-    plot(2 * pi * f, filterSystemResponse, LineWidth = LINE_WIDTH);
-    grid on;
-    xlim([min(2 * pi * f), max(2 * pi * f)]);
-    xlabel("\omega");
-    ylabel("H(\omega)");
-    title(point + "-Point Filter System Response");
+    xlim([-0.1, 0.1]);
+    xlabel("Frequency (1 / month)");
+    ylabel("|S(f)|");
+    title(sprintf("%d - Point MA, T = %.4f year", points(i), T));
 
     figure(fig2);
-
     hold on;
-    plot(t, sunspotMA, LineWidth = LINE_WIDTH);
+    plot(f, F, "DisplayName", sprintf("%d - Point MA", points(i)));
+    hold off;
+
+    figure(fig3);
+    subplot(length(points), 1, i);
+    hold on;
+    plot(period, sunspotNum, "DisplayName", "Original");
+    plot(t, s, "DisplayName", sprintf("%d - Point MA", points(i)));
+    hold off;
     grid on;
-    ylabel('s(t)');
-    xlabel("Time(Month)");
-    xlim([min(t), max(t)]);
-    title("Sunspot Number of Different Point MA");
-
-    idx = idx + 1;
-
-    disp(point);
+    legend();
+    xlabel("Time (year)");
+    ylabel("Number");
+    title(sprintf("%d - Point MA", points(i)));
 end
 
+figure(fig1);
+sgtitle(sprintf("Sunspot Number Spectrum\nNFFT = %d", N));
+saveas(gcf, "figure1.png");
 figure(fig2);
-legend(legends);
-
-%save
-saveas(fig1, "Figure1.png");
-saveas(fig2, "Figure2.png");
+grid on;
+legend();
+xlabel("Frequency (1 / month)");
+ylabel("Filter(f)");
+title("System Response");
+saveas(gcf, "figure2.png");
+figure(fig3);
+sgtitle("Smoothed Sunspot Numbers");
+saveas(gcf, "figure3.png");
