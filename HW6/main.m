@@ -4,116 +4,127 @@ clear all;
 clc;
 
 %func
-function P_noise = noise(Sxx, N)
-    Sxx = sort(Sxx(:), "ascend");
-    P_noise = mean(Sxx((1 : N * 0.33)')) * N;
-    disp("Estimate Noise Power: " + P_noise);
+function n = noise(s, r)
+    s = sort(s, "ascend");
+    n = mean(s(1 : floor(length(s) * r)));
 end
 
-function [P_signal, fittedSxx] = gaussianMomentSignalPower(f, Sxx, P_noise, peakCenters, halfWidthBins)
-    df = abs(f(2) - f(1));
-    noisePerBin = P_noise / numel(Sxx);
-    P_signal = 0;
-    fittedSxx = noisePerBin * ones(size(Sxx));
-
-    for k = 1 : numel(peakCenters)
-        idx = abs(f - peakCenters(k)) <= halfWidthBins * df;
-        fp = f(idx);
-        w = max(real(Sxx(idx)) - noisePerBin, 0);
-        W = sum(w);
-
-        f0 = sum(fp .* w) / W;
-        sigma = sqrt(sum((fp - f0).^2 .* w) / W);
-
-        P_signal = P_signal + W;
-        fittedSxx = fittedSxx + (W * df / (sqrt(2 * pi) * sigma)) * exp(-0.5 * ((f - f0) / sigma).^2);
-        
-        disp("Gaussian peak " + k + ": f0=" + f0 + " Hz, sigma=" + sigma + " Hz, signal power=" + W);
-    end
-
-    disp("Estimate Signal Power: " + P_signal);
+function p = mean_power(Sxx)
+    p = sum(Sxx) / length(Sxx);
 end
 
-function [f, S, Sxx] = powerSpectrum(s, N, dt, name, peakCenters)
-    f = (- N / 2 : N / 2 - 1) / N / dt;
-    S = fftshift(fft(s, N)) / N;
+function v = mean_doppler_velocity(Sxx, P_noise, V)
+    S_clean = max(Sxx - P_noise, 0);
+    
+    numerator = sum(S_clean .* V);
+    denominator = sum(S_clean);
+    
+    v = numerator ./ denominator;
+    v(denominator == 0) = NaN;
+end
+
+function sigma = mean_spectral_width(Sxx, P_noise, V, mu)
+    S_clean = max(Sxx - P_noise, 0);
+
+    numerator = sum(S_clean .* (V - mu) .^ 2);
+    denominator = sum(S_clean);
+    
+    sigma = sqrt(numerator ./ denominator);
+end
+
+function x(name, s, dt, NFFT, fff)
+    disp(name);
+    fs = 1 / dt;
+    
+    f = (- NFFT / 2 : NFFT / 2 - 1) / NFFT * fs;
+    df = f(2) - f(1);
+    S = fftshift(fft(s, NFFT)) / NFFT;
     Sxx = S .* conj(S);
-    P_noise = noise(Sxx, N);
-    [P_signal, gaussianFit] = gaussianMomentSignalPower(f, Sxx, P_noise, peakCenters, 8);
     
-    disp("Estimate SNR: " + P_signal / P_noise);
-
-    figure;
-    
+    fig1 = figure;
     subplot(2, 1, 1);
-    hold on;
-    plot(f, abs(Sxx));
-    plot(f, gaussianFit, "r--");
-    hold off;
+    plot(f, abs(Sxx), "DisplayName", "Spectrum");
     grid on;
-    xlim([-20, 20]);
-    xlabel("f(Hz)");
-    ylabel("Power(V^2)");
-    legend(["S_{xx}", "Gaussian fit"]);
-    
+    xlim([-5, 5]);
+    xlabel("Frequency (Hz)");
+    ylabel("Power (V^2)");
     subplot(2, 1, 2);
-    hold on;
-    plot(f, 10 * log10(abs(Sxx)));
-    plot(f, 10 * log10(gaussianFit), "r--");
-    hold off;
+    plot(f, 10 * log10(abs(Sxx)), "DisplayName", "Spectrum");
     grid on;
-    xlim([-20, 20]);
-    xlabel("f(Hz)");
-    ylabel("Power(dB)");
-    legend(["S_{xx}", "Gaussian fit"]);
+    xlim([-5, 5]);
+    xlabel("Frequency (Hz)");
+    ylabel("Power (dB)");
     
-    sgtitle(sprintf("Power Spectrum\nN-FFT: %d", N));
-    saveas(gcf, name);
-end
-
-function corr(lag, r, name)
-    figure;
+    [r, lag] = xcorr(s, "unbiased");
+    lag = lag * dt;
     
+    figure();
     subplot(2, 1, 1);
-    plot(lag, abs(r));
+    plot(lag, real(r));
     grid on;
-    xlim([0.25 * min(lag), 0.25 * max(lag)]);
-    xlabel("Lag(s)");
-    ylabel("|R_{ss}|");
-    title("Amplitude");
-    
+    xlim([-5, 5]);
+    xlabel("Lag (s)");
+    ylabel("Amplitude");
+    title("Autocorrelation");
     subplot(2, 1, 2);
     plot(lag, atan2d(imag(r), real(r)));
     grid on;
-    xlim([0.25 * min(lag), 0.25 * max(lag)]);
-    xlabel("Lag(s)");
-    ylabel("Phase(deg)");
+    xlim([-5, 5]);
+    xlabel("Lag (s)");
+    ylabel("Phase (deg)");
     title("Phase");
+    saveas(gcf, sprintf("%s_2.png", name));
     
-    sgtitle("Autocorrelation");
-    saveas(gcf, name);
-end
-
-function print_arguments(lag, r, dt, n1, n2, name)
-    idx0 = lag == 0;
-    idx1 = lag == dt;
-    R0 = r(idx0);
-    fd = -angle(r(idx1)) / (2 * pi * dt);
-    sigma1 = std(n1);
-    sigma2 = std(n2);
-    P_noise = sigma1 ^ 2 + sigma2 ^ 2;
-    P_signal = real(R0) - P_noise;
-    SNR_dB = 10 * log10(P_signal / P_noise);
-    %disp(name);
-    disp("Total Power: " + real(R0));
-    disp("Signal Power: " + P_signal);
-    disp("Noise Power: " + P_noise);
-    disp("Frequency: " + fd + " Hz");
-    disp("SNR: " + P_signal / P_noise + "");
+    absr = abs(r);
+    p_total = absr(lag == 0);
+    p_sigal = (absr(lag == dt) + absr(lag == -dt)) / 2;
+    p_noise = p_total - p_sigal;
+    snr = p_sigal / p_noise;
+    
+    disp("Autocorrelation:")
+    fprintf("Total Power\t: %.3f dB,\nNoise Power\t: %.3f dB,\nSignal Power\t: %.3f dB,\nSNR\t\t: %.3f dB\n\n", 10 * log10(p_total), 10 * log10(p_sigal), 10 * log10(p_noise), 10 * log10(snr));
+    
+    disp("Moment Method:")
+    p_noise = noise(Sxx, 0.35);
+    
+    halfWindow = 2 * df;
+    
+    fitted = p_noise * ones(1, NFFT);
+    for ff = fff
+        window = (f > ff - halfWindow & f < ff + halfWindow);
+        p_total = mean_power(Sxx(window));
+        mu = mean_doppler_velocity(Sxx(window), p_noise, f(window));
+        sigma = mean_spectral_width(Sxx(window), p_noise, f(window), mu);
+    
+        fprintf("At %.3f Hz\n", ff);
+    
+        p_sigal = p_total - p_noise;
+        snr = p_sigal / p_noise;
+    
+        fprintf("Mean Power\t\t: %.3f dB,\nMean Noise Power\t: %.3f dB,\nMean Signal Power\t: %.3f dB,\nSNR\t\t\t: %.3f dB,\n", 10 * log10(p_total), 10 * log10(p_sigal), 10 * log10(p_noise), 10 * log10(snr));
+    
+        nBins = nnz(window);
+        fitted = fitted + p_sigal * nBins * df .* exp(-0.5 * ((f - mu) ./ sigma).^2) ./ (sigma * sqrt(2 * pi));
+    
+        fprintf("RMSE\t\t\t: %.5f\n\n", rmse(Sxx(window), fitted(window)));
+    end
+    
+    figure(fig1);
+    subplot(2, 1, 1);
+    hold on;
+    plot(f, fitted, "DisplayName", "Gaussian Fit");
+    hold off;
+    legend();
+    subplot(2, 1, 2);
+    hold on;
+    plot(f, 10 * log10(fitted), "DisplayName", "Gaussian Fit");
+    hold off;
+    legend();
+    sgtitle(sprintf("Power Spectrum, NFFT = %d", NFFT));
+    saveas(gcf, sprintf("%s_1.png", name));
 end
 
 %Q1
-disp("Q1");
 N = 2 ^ 9;
 NFFT = 2 ^ 11;
 A = 5;
@@ -124,50 +135,24 @@ fs = 50;
 dt = 1 / fs;
 
 t = 0 : dt : (N - 1) * dt;
-n = 1 * randn(1, N);%mean:0 std:1
-disp("Mean: " + mean(n));
-disp("STD: " + std(n));
+n = 1 * randn(1, N);
 s = (A * cos(2 * pi * f2 * t) + B * cos(2 * pi * f1 * t) + n) + 1i * (A * sin(2 * pi * f2 * t) + B * cos(2 * pi * f1 * t) + n);
 
-[r, lag] = xcorr(s, "unbiased");
-%r = r / N;
-lag = lag * dt;
+x("Q1", s, dt, NFFT, [-f1, f1, -f2, f2]);
 
-powerSpectrum(s, NFFT, dt, "Q1_2.png", [f2, -f1, f1]);
-corr(lag, r, "Q1_3.png");
-print_arguments(lag, r, dt, n, n, "Q1");
 
 %Q2
-disp("Q2");
 f3 = -0.5;
 
-n = 2 * randn(1, N);%mean:0 std:2
-disp("Mean: " + mean(n));
-disp("STD: " + std(n));
+n = 2 * randn(1, N);
 s = (A * cos(2 * pi * f3 * t) + n) + 1i * (A * sin(2 * pi * f3 * t) + n);
 
-[r, lag] = xcorr(s, "unbiased");
-%r = r / N;
-lag = lag * dt;
-
-powerSpectrum(s, NFFT, dt, "Q2_2.png", f3);
-corr(lag, r, "Q2_3.png");
-print_arguments(lag, r, dt, n, n, "Q2");
+x("Q2", s, dt, NFFT, [-f3, f3]);
 
 %Q3
-disp("Q3");
-n1 = 2 * randn(1, N);%mean:0 std:2
-n2 = 2 * randn(1, N);%mean:0 std:2
-disp("n1 mean: " + mean(n1));
-disp("n1 STD: " + std(n1));
-disp("n1 mean: " + mean(n1));
-disp("n1 STD: " + std(n1));
+n1 = 2 * randn(1, N);
+n2 = 2 * randn(1, N);
 s = (A * cos(2 * pi * f3 * t) + n1) + 1i * (B * sin(2 * pi * f3 * t) + n2);
 
-[r, lag] = xcorr(s, "unbiased");
-%r = r / N;
-lag = lag * dt;
-
-powerSpectrum(s, NFFT, dt, "Q3_2.png", [f3, -f3]);
-corr(lag, r, "Q3_3.png");
-print_arguments(lag, r, dt, n1, n2, "Q3");
+x("Q3", s, dt, NFFT, [-f1, f1, -f2, f2, -f3, f3]);
+%}
